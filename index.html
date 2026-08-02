@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f0e17">
 <title>정산</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -39,6 +40,36 @@ h1 i{color:var(--accent);font-style:normal}
 
 /* 참여자 */
 .sec{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+/* 탭바 */
+.tabbar{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;
+  margin-bottom:13px;padding-bottom:3px;scrollbar-width:none}
+.tabbar::-webkit-scrollbar{display:none}
+.tab{flex-shrink:0;display:flex;flex-direction:column;gap:2px;padding:8px 13px;border-radius:11px;
+  background:var(--surface);border:1px solid var(--line);min-height:46px;justify-content:center;
+  transition:all .14s;max-width:150px}
+.tab .t1{font-size:12.5px;font-weight:700;color:var(--dim);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;text-align:left}
+.tab .t2{font-size:9.5px;color:var(--dim2);font-family:'Space Mono',monospace;text-align:left}
+.tab.on{background:#ff890618;border-color:var(--accent)}
+.tab.on .t1{color:var(--accent)}
+.tab.on .t2{color:#c98a3e}
+.tab:active{transform:scale(.96)}
+.tab-add{flex-shrink:0;width:46px;min-height:46px;border-radius:11px;border:1px dashed var(--line);
+  color:var(--dim2);font-size:19px;display:flex;align-items:center;justify-content:center}
+
+/* 캡처 미리보기 */
+.cap-wrap{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.9);display:none;
+  flex-direction:column;padding:14px 12px calc(14px + var(--safe-b))}
+.cap-wrap.show{display:flex}
+.cap-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-shrink:0}
+.cap-head b{font-size:14px}
+.cap-scroll{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;border-radius:10px;background:#000}
+.cap-scroll img{width:100%;display:block}
+.cap-tip{font-size:11.5px;color:#ffd9a0;background:#2f2416;border:1px solid #5c4720;
+  border-radius:9px;padding:9px 11px;margin-top:10px;line-height:1.55;flex-shrink:0}
+.cap-actions{display:flex;gap:8px;margin-top:10px;flex-shrink:0}
+.cap-actions button{flex:1;height:46px;border-radius:11px;font-size:14px;font-weight:700}
+
 .sec-label{font-size:11px;color:var(--dim2);font-weight:700;letter-spacing:.6px}
 .people{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
 .chip{display:flex;align-items:center;gap:6px;border-radius:20px;padding:6px 8px 6px 11px;font-size:13px;min-height:34px}
@@ -282,6 +313,7 @@ tbody tr.warn td,tbody tr.warn .sticky{background:#2a1620}
 <div class="top">
   <div class="brand"><h1>정산<i>.</i></h1><small id="brandSub">같이 쓰고 깔끔하게</small></div>
   <div style="display:flex;gap:5px;align-items:center">
+    <button class="icon-tool" id="btnCapture" aria-label="이미지로 저장">📷</button>
     <button class="icon-tool" id="btnBackup" aria-label="백업 및 복원">💾</button>
     <button class="icon-tool" id="btnReset" aria-label="전체 초기화">↺</button>
   </div>
@@ -293,6 +325,10 @@ tbody tr.warn td,tbody tr.warn .sticky{background:#2a1620}
   <button id="btnBannerHelp">계속 저장하려면</button>
 </div>
 
+<div class="tabbar" id="tabbar"></div>
+
+<div id="captureArea">
+<div class="cap-title" id="capTitle" style="display:none"></div>
 <div class="stats" id="stats"></div>
 
 <div class="sec"><span class="sec-label">참여자</span><span class="sec-label" id="peopleCount"></span></div>
@@ -313,6 +349,7 @@ tbody tr.warn td,tbody tr.warn .sticky{background:#2a1620}
 <div class="bal-strip" id="balStrip"></div>
 
 <div class="result" id="result"></div>
+</div><!-- /captureArea -->
 
 <button class="fab" id="fab"><span style="font-size:19px;line-height:1">＋</span> 항목 추가</button>
 
@@ -390,6 +427,32 @@ tbody tr.warn td,tbody tr.warn .sticky{background:#2a1620}
   </div>
 </div>
 
+<div class="sheet" id="tabSheet">
+  <div class="grab"></div>
+  <h2 id="tabSheetTitle">정산 이름</h2>
+  <div class="field"><label>이름</label>
+    <input type="text" id="fTabName" placeholder="예) 제주 여행" maxlength="20" autocomplete="off"></div>
+  <div class="bk-box" id="tabInfo"></div>
+  <div class="err" id="tabErr"></div>
+  <div class="sheet-actions">
+    <button class="btn btn-ghost" id="btnTabCancel">취소</button>
+    <button class="btn btn-danger" id="btnTabDelete" style="display:none" aria-label="정산 삭제">🗑</button>
+    <button class="btn btn-dup" id="btnTabDup" style="display:none" aria-label="정산 복제">⧉</button>
+    <button class="btn btn-primary" id="btnTabSave">저장</button></div>
+</div>
+
+<div class="cap-wrap" id="capWrap">
+  <div class="cap-head"><b>전체 화면 이미지</b>
+    <button class="icon-tool" id="btnCapClose">✕</button></div>
+  <div class="cap-scroll"><img id="capImg" alt="정산 결과"></div>
+  <div class="cap-tip">이미지를 <b>길게 눌러 → "사진에 저장"</b> 하면 앨범에 들어갑니다.<br>
+    아래 <b>저장/공유</b> 버튼으로도 내려받을 수 있어요.</div>
+  <div class="cap-actions">
+    <button class="btn-ghost" id="btnCapShare" style="background:var(--surface2);color:var(--dim);border:1px solid var(--line)">공유</button>
+    <button class="btn-primary" id="btnCapSave" style="background:var(--accent);color:#0f0e17;border:none">파일로 저장</button>
+  </div>
+</div>
+
 <div class="confirm" id="confirmBox">
   <h3 id="confirmTitle"></h3>
   <p id="confirmMsg"></p>
@@ -404,12 +467,13 @@ tbody tr.warn td,tbody tr.warn .sticky{background:#2a1620}
 <script>
 "use strict";
 const COLORS=["#FF6B6B","#4ECDC4","#FFE66D","#A78BFA","#FB923C","#34D399","#60A5FA","#F472B6"];
-const MAX=1000000000,KEY="settlement_v4",TABLE_LIMIT=4;
+const MAX=1000000000,KEY="settlement_v5",OLDKEY="settlement_v4",TABLE_LIMIT=4,MAX_SHEETS=20;
 const $=id=>document.getElementById(id);
 const won=n=>n.toLocaleString("ko-KR");
 const color=i=>COLORS[i%COLORS.length];
 const initial=name=>(name||"?").trim().slice(0,1);
 
+/* 현재 활성 정산의 데이터 */
 let nextId=3;
 let people=["나","친구1","친구2"];
 let items=[
@@ -417,6 +481,11 @@ let items=[
   {id:2,name:"택시비",amount:15000,paidBy:1,checked:[true,false,true]}
 ];
 let viewPref="auto";     // auto | table | card
+
+/* 여러 정산(탭) 보관 */
+let sheets=[];        // [{id,title,createdAt,people,items,nextId}]
+let activeIdx=0;
+let sheetSeq=1;
 let filterPerson=null;   // 송금 필터 (인덱스)
 let draft=null,lastDeleted=null;
 
@@ -428,30 +497,98 @@ let storageOK=(()=>{
   catch(e){return false}
 })();
 
-function snapshot(){return{v:4,people,items,nextId,viewPref,ts:Date.now()}}
+/* 현재 편집중 데이터를 활성 탭에 반영 */
+function commitActive(){
+  const sh=sheets[activeIdx];
+  if(!sh)return;
+  sh.people=people;sh.items=items;sh.nextId=nextId;
+}
+
+/* 단일 정산 스냅샷 (백업/공유용) */
+function snapshot(){
+  const sh=sheets[activeIdx]||{};
+  return{v:5,title:sh.title||"정산",createdAt:sh.createdAt||Date.now(),
+    people,items,nextId,viewPref,ts:Date.now()};
+}
+/* 전체 워크스페이스 스냅샷 */
+function snapshotAll(){
+  commitActive();
+  return{v:5,ws:true,viewPref,activeIdx,sheetSeq,ts:Date.now(),
+    sheets:sheets.map(sh=>({id:sh.id,title:sh.title,createdAt:sh.createdAt,
+      people:sh.people,items:sh.items,nextId:sh.nextId}))};
+}
 
 function save(){
-  if(storageOK){
-    try{localStorage.setItem(KEY,JSON.stringify(snapshot()))}
-    catch(e){storageOK=false;showBanner()}
-  }
+  if(!storageOK)return;
+  try{localStorage.setItem(KEY,JSON.stringify(snapshotAll()))}
+  catch(e){storageOK=false;showBanner()}
 }
 
 /* 앱 전환·종료 직전에도 저장 */
 ["pagehide","visibilitychange","beforeunload"].forEach(ev=>
   window.addEventListener(ev,()=>{if(document.visibilityState!=="visible"||ev!=="visibilitychange")save()}));
+/* 정산 1건 정제 */
+function sanitizeSheet(d,fallbackTitle){
+  if(!d||!Array.isArray(d.people)||!Array.isArray(d.items))return null;
+  const ppl=d.people.filter(p=>typeof p==="string"&&p.trim())
+    .map(p=>p.trim().slice(0,10)).slice(0,8);
+  const seen=new Set(),uniq=[];
+  ppl.forEach(p=>{if(!seen.has(p)){seen.add(p);uniq.push(p)}});
+  if(uniq.length<2)return null;
+  const its=d.items.filter(it=>it&&typeof it.name==="string"
+    &&Number.isFinite(it.amount)&&it.amount>0&&it.amount<=MAX
+    &&Number.isInteger(it.paidBy)&&it.paidBy>=0&&it.paidBy<uniq.length
+    &&Array.isArray(it.checked)&&it.checked.length===uniq.length)
+    .map((it,i)=>({id:i+1,name:String(it.name).slice(0,20),
+      amount:Math.round(it.amount),paidBy:it.paidBy,checked:it.checked.map(Boolean)}));
+  return {id:sheetSeq++,
+    title:(typeof d.title==="string"&&d.title.trim()?d.title.trim().slice(0,20):(fallbackTitle||"정산")),
+    createdAt:Number.isFinite(d.createdAt)?d.createdAt:Date.now(),
+    people:uniq,items:its,nextId:its.length+1};
+}
+
+function newSheet(title){
+  return {id:sheetSeq++,title:title||defaultTitle(),createdAt:Date.now(),
+    people:["나","친구1","친구2"],items:[],nextId:1};
+}
+function defaultTitle(){
+  const d=new Date(),p=n=>String(n).padStart(2,"0");
+  return `${d.getMonth()+1}/${p(d.getDate())} 정산`;
+}
+/* 활성 탭 데이터를 편집 변수로 로드 */
+function loadActive(){
+  const sh=sheets[activeIdx];
+  people=sh.people;items=sh.items;nextId=sh.nextId;
+  filterPerson=null;
+}
+
 function load(){
-  try{
-    const d=JSON.parse(localStorage.getItem(KEY)||"null");if(!d)return;
-    if(Array.isArray(d.people)&&d.people.length>=2&&Array.isArray(d.items)){
-      people=d.people;
-      items=d.items.filter(it=>typeof it.name==="string"&&Number.isFinite(it.amount)
-        &&Number.isInteger(it.paidBy)&&it.paidBy>=0&&it.paidBy<people.length
-        &&Array.isArray(it.checked)&&it.checked.length===people.length);
-      nextId=d.nextId||Math.max(0,...items.map(i=>i.id))+1;
-      if(["auto","table","card"].includes(d.viewPref))viewPref=d.viewPref;
+  let d=null;
+  try{d=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){}
+
+  if(d&&d.ws&&Array.isArray(d.sheets)){          // v5 워크스페이스
+    if(Number.isFinite(d.sheetSeq))sheetSeq=d.sheetSeq;
+    sheets=d.sheets.map(x=>sanitizeSheet(x)).filter(Boolean);
+    if(["auto","table","card"].includes(d.viewPref))viewPref=d.viewPref;
+    activeIdx=Number.isInteger(d.activeIdx)?Math.min(Math.max(0,d.activeIdx),sheets.length-1):0;
+  }else{
+    if(!d){try{d=JSON.parse(localStorage.getItem(OLDKEY)||"null")}catch(e){}}  // v4 이전 데이터 이관
+    const one=sanitizeSheet(d,"이전 정산");
+    if(one){
+      sheets=[one];activeIdx=0;
+      if(d&&["auto","table","card"].includes(d.viewPref))viewPref=d.viewPref;
     }
-  }catch(e){}
+  }
+
+  if(!sheets.length){                            // 첫 실행: 예시 데이터
+    const demo=newSheet(defaultTitle());
+    demo.items=[
+      {id:1,name:"저녁 식사",amount:60000,paidBy:0,checked:[true,true,true]},
+      {id:2,name:"택시비",amount:15000,paidBy:1,checked:[true,false,true]}];
+    demo.nextId=3;
+    sheets=[demo];activeIdx=0;
+  }
+  loadActive();
 }
 
 /* 계산 */
@@ -520,8 +657,123 @@ const av=(i,size)=>`<span class="av" style="background:${color(i)}${size?`;width
 /* 렌더 */
 function render(){
   if(filterPerson!=null&&filterPerson>=people.length)filterPerson=null;
-  renderStats();renderPeople();renderSeg();renderList();renderBalStrip();renderResult();save();
+  commitActive();renderTabs();renderStats();renderPeople();renderSeg();renderList();renderBalStrip();renderResult();save();
 }
+
+/* ── 탭(정산 목록) ── */
+function relDate(ts){
+  const d=new Date(ts),now=new Date();
+  const d0=new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  const n0=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const diff=Math.round((n0-d0)/86400000);
+  if(diff===0)return "오늘";
+  if(diff===1)return "어제";
+  if(diff<7)return diff+"일 전";
+  if(diff<14)return "지난주";
+  if(diff<30)return Math.floor(diff/7)+"주 전";
+  return `${d.getMonth()+1}/${String(d.getDate()).padStart(2,"0")}`;
+}
+
+function renderTabs(){
+  const bar=$("tabbar");bar.innerHTML="";
+  sheets.forEach((sh,i)=>{
+    const total=sh.items.reduce((a,x)=>a+x.amount,0);
+    const b=document.createElement("button");
+    b.className="tab"+(i===activeIdx?" on":"");
+    b.innerHTML=`<span class="t1">${esc(sh.title)}</span>
+      <span class="t2">${relDate(sh.createdAt)} · ${won(total)}</span>`;
+    b.onclick=()=>{ i===activeIdx ? openTabSheet(i) : switchSheet(i) };
+    bar.appendChild(b);
+  });
+  if(sheets.length<MAX_SHEETS){
+    const add=document.createElement("button");
+    add.className="tab-add";add.textContent="＋";add.setAttribute("aria-label","새 정산");
+    add.onclick=addSheet;
+    bar.appendChild(add);
+  }
+  // 활성 탭이 보이도록 스크롤
+  const on=bar.querySelector(".tab.on");
+  if(on)setTimeout(()=>{try{on.scrollIntoView({inline:"center",block:"nearest"})}catch(e){}},0);
+}
+
+function switchSheet(i){
+  if(i===activeIdx||!sheets[i])return;
+  commitActive();
+  activeIdx=i;loadActive();
+  if(openSheetId)closeSheet();
+  render();
+}
+
+function addSheet(){
+  if(sheets.length>=MAX_SHEETS){toast(`정산은 최대 ${MAX_SHEETS}개까지예요`,{error:true});return}
+  commitActive();
+  const prev=sheets[activeIdx];
+  const sh=newSheet();
+  if(prev&&prev.people.length>=2){            // 직전 참여자 구성을 그대로 이어받기
+    sh.people=[...prev.people];
+  }
+  sheets.push(sh);activeIdx=sheets.length-1;loadActive();
+  render();
+  toast("새 정산을 만들었어요");
+  setTimeout(()=>openTabSheet(activeIdx),350);
+}
+
+/* 탭 이름 변경 / 복제 / 삭제 */
+let tabEditIdx=null;
+function openTabSheet(i){
+  tabEditIdx=i;
+  const sh=sheets[i];
+  $("tabSheetTitle").textContent="정산 관리";
+  $("fTabName").value=sh.title;
+  $("btnTabDelete").style.display=sheets.length>1?"":"none";
+  $("btnTabDup").style.display="";
+  $("tabErr").textContent="";
+  const total=sh.items.reduce((a,x)=>a+x.amount,0);
+  const d=new Date(sh.createdAt);
+  $("tabInfo").innerHTML=
+    `만든 날짜 ${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,"0")}.${String(d.getDate()).padStart(2,"0")}`+
+    ` (${relDate(sh.createdAt)})<br>참여자 ${sh.people.length}명 · 항목 ${sh.items.length}건 · 총 ${won(total)}원`;
+  showSheet("tabSheet");
+  setTimeout(()=>{$("fTabName").focus();$("fTabName").select()},300);
+}
+$("btnTabCancel").onclick=closeSheet;
+$("fTabName").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();$("btnTabSave").click()}};
+$("btnTabSave").onclick=()=>{
+  const name=$("fTabName").value.trim();
+  if(!name){$("tabErr").textContent="이름을 입력하세요";return}
+  sheets[tabEditIdx].title=name.slice(0,20);
+  closeSheet();render();toast("이름을 변경했어요");
+};
+$("btnTabDup").onclick=()=>{
+  if(sheets.length>=MAX_SHEETS){$("tabErr").textContent=`정산은 최대 ${MAX_SHEETS}개까지예요`;return}
+  commitActive();
+  const src=sheets[tabEditIdx];
+  const copy={id:sheetSeq++,title:(src.title+" 사본").slice(0,20),createdAt:Date.now(),
+    people:[...src.people],items:JSON.parse(JSON.stringify(src.items)),nextId:src.nextId};
+  sheets.splice(tabEditIdx+1,0,copy);
+  activeIdx=tabEditIdx+1;loadActive();
+  closeSheet();render();
+  toast("정산을 복제했어요",{action:"실행취소",onAction:()=>{
+    const k=sheets.findIndex(x=>x.id===copy.id);
+    if(k<0)return;
+    sheets.splice(k,1);activeIdx=Math.min(tabEditIdx,sheets.length-1);loadActive();render();
+    toast("복제를 취소했어요")}});
+};
+$("btnTabDelete").onclick=()=>{
+  const i=tabEditIdx,sh=sheets[i];
+  closeSheet();
+  askConfirm({
+    title:`"${sh.title}" 을(를) 삭제할까요?`,
+    message:`항목 ${sh.items.length}건이 함께 사라집니다.\n삭제 후 되돌릴 수 있어요.`,
+    okText:"삭제",danger:true,
+    onOk:()=>{
+      const removed=JSON.parse(JSON.stringify(sh)),at=i;
+      sheets.splice(i,1);
+      activeIdx=Math.min(i,sheets.length-1);loadActive();render();
+      toast("삭제했어요",{action:"실행취소",onAction:()=>{
+        sheets.splice(at,0,removed);activeIdx=at;loadActive();render();toast("복구했어요")}});
+    }});
+};
 
 function renderStats(){
   const s=calc(),total=items.reduce((a,i)=>a+i.amount,0);
@@ -764,7 +1016,8 @@ $("scrim").onclick=()=>{
 };
 document.addEventListener("keydown",e=>{
   if(e.key!=="Escape")return;
-  if($("confirmBox").classList.contains("show"))closeConfirm();
+  if($("capWrap").classList.contains("show"))closeCap();
+  else if($("confirmBox").classList.contains("show"))closeConfirm();
   else if(openSheetId)closeSheet();
 });
 
@@ -950,11 +1203,11 @@ function removePerson(idx){
 
 /* ── 백업 / 복원 ── */
 function openBackupSheet(){
-  const s0=snapshot();
-  $("bkText").value=JSON.stringify(s0);
+  $("bkText").value=JSON.stringify(snapshotAll());
   $("bkInput").value="";$("bkErr").textContent="";
+  const totalItems=sheets.reduce((a,sh)=>a+sh.items.length,0);
   $("bkStatus").innerHTML=storageOK
-    ? `✅ 이 환경에서는 <b>자동 저장</b>이 동작합니다.<br>항목 ${items.length}건 · 참여자 ${people.length}명 저장 중`
+    ? `✅ 이 환경에서는 <b>자동 저장</b>이 동작합니다.<br>정산 ${sheets.length}개 · 항목 총 ${totalItems}건 저장 중`
     : `⚠️ 이 환경에서는 자동 저장이 <b>차단</b>돼 있어요.<br>아래 코드를 복사해두면 나중에 그대로 복원할 수 있습니다.`;
   switchBkTab("out");
   showSheet("backupSheet");
@@ -977,11 +1230,11 @@ $("btnBkCopy").onclick=()=>{
 
 $("btnBkFile").onclick=()=>{
   try{
-    const blob=new Blob([JSON.stringify(snapshot(),null,2)],{type:"application/json"});
+    const blob=new Blob([JSON.stringify(snapshotAll(),null,2)],{type:"application/json"});
     const url=URL.createObjectURL(blob);
     const a=document.createElement("a");
     const d=new Date(),pad=n=>String(n).padStart(2,"0");
-    a.href=url;a.download=`정산_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}.json`;
+    a.href=url;a.download=`정산백업_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}.json`;
     document.body.appendChild(a);a.click();document.body.removeChild(a);
     setTimeout(()=>URL.revokeObjectURL(url),1000);
     toast("파일을 저장했어요");
@@ -1003,46 +1256,136 @@ $("btnBkRestore").onclick=()=>{
   if(!raw){$("bkErr").textContent="백업 코드를 붙여넣으세요";return}
   let d;
   try{d=JSON.parse(raw)}catch(e){$("bkErr").textContent="형식이 올바르지 않습니다";return}
-  const parsed=parseBackup(d);
-  if(!parsed){$("bkErr").textContent="정산 백업 데이터가 아닙니다";return}
+
+  // 워크스페이스(여러 정산) 또는 단일 정산
+  let restored=null;
+  if(d&&d.ws&&Array.isArray(d.sheets)){
+    const list=d.sheets.map(x=>sanitizeSheet(x)).filter(Boolean);
+    if(list.length)restored={type:"ws",sheets:list};
+  }else{
+    const one=sanitizeSheet(d,"복원된 정산");
+    if(one)restored={type:"one",sheet:one};
+  }
+  if(!restored){$("bkErr").textContent="정산 백업 데이터가 아닙니다";return}
+
   closeSheet();
+  const desc=restored.type==="ws"
+    ? `정산 ${restored.sheets.length}개 · 항목 총 ${restored.sheets.reduce((a,x)=>a+x.items.length,0)}건`
+    : `참여자 ${restored.sheet.people.length}명 · 항목 ${restored.sheet.items.length}건`;
+
   askConfirm({
-    title:"현재 내용을 덮어쓸까요?",
-    message:`복원할 데이터: 참여자 ${parsed.people.length}명 · 항목 ${parsed.items.length}건\n지금 화면의 내용은 사라집니다. 되돌릴 수 있어요.`,
-    okText:"복원",danger:true,
+    title:restored.type==="ws"?"전체를 덮어쓸까요?":"새 탭으로 불러올까요?",
+    message:restored.type==="ws"
+      ? `복원할 데이터: ${desc}\n지금 있는 모든 정산이 사라집니다. 되돌릴 수 있어요.`
+      : `복원할 데이터: ${desc}\n새 탭으로 추가되며 기존 정산은 그대로 유지됩니다.`,
+    okText:"복원",danger:restored.type==="ws",
     onOk:()=>{
-      const snap={people:[...people],items:JSON.parse(JSON.stringify(items)),nextId,viewPref};
-      people=parsed.people;items=parsed.items;nextId=parsed.nextId;
-      if(parsed.viewPref)viewPref=parsed.viewPref;
-      filterPerson=null;render();
+      const snap={sheets:JSON.parse(JSON.stringify(sheets)),activeIdx,viewPref};
+      if(restored.type==="ws"){
+        sheets=restored.sheets;activeIdx=0;
+        if(["auto","table","card"].includes(d.viewPref))viewPref=d.viewPref;
+      }else{
+        if(sheets.length>=MAX_SHEETS){toast(`정산은 최대 ${MAX_SHEETS}개까지예요`,{error:true});return}
+        commitActive();
+        sheets.push(restored.sheet);activeIdx=sheets.length-1;
+      }
+      loadActive();render();
       toast("복원했어요",{action:"실행취소",onAction:()=>{
-        people=snap.people;items=snap.items;nextId=snap.nextId;viewPref=snap.viewPref;
-        render();toast("되돌렸어요")}});
+        sheets=snap.sheets;activeIdx=snap.activeIdx;viewPref=snap.viewPref;
+        loadActive();render();toast("되돌렸어요")}});
     }});
 };
 
-/* 백업 데이터 검증 (손상/악의적 입력 방어) */
-function parseBackup(d){
-  if(!d||!Array.isArray(d.people)||!Array.isArray(d.items))return null;
-  const ppl=d.people.filter(p=>typeof p==="string"&&p.trim()).map(p=>p.trim().slice(0,10)).slice(0,8);
-  if(ppl.length<2)return null;
-  const seen=new Set(),uniq=[];
-  ppl.forEach(p=>{if(!seen.has(p)){seen.add(p);uniq.push(p)}});
-  if(uniq.length<2)return null;
-  const its=d.items.filter(it=>it&&typeof it.name==="string"
-    &&Number.isFinite(it.amount)&&it.amount>0&&it.amount<=MAX
-    &&Number.isInteger(it.paidBy)&&it.paidBy>=0&&it.paidBy<uniq.length
-    &&Array.isArray(it.checked)&&it.checked.length===uniq.length)
-    .map((it,i)=>({id:i+1,name:String(it.name).slice(0,20),
-      amount:Math.round(it.amount),paidBy:it.paidBy,checked:it.checked.map(Boolean)}));
-  return {people:uniq,items:its,nextId:its.length+1,
-    viewPref:["auto","table","card"].includes(d.viewPref)?d.viewPref:null};
+
+/* ── 전체 화면 캡처 ── */
+let capBlob=null,capName="정산.png";
+
+$("btnCapture").onclick=async()=>{
+  if(typeof html2canvas!=="function"){
+    toast("캡처 모듈을 불러오지 못했어요. 네트워크를 확인해주세요",{error:true});return;
+  }
+  if(!items.length){toast("캡처할 항목이 없어요",{error:true});return}
+
+  const sh=sheets[activeIdx];
+  const titleEl=$("capTitle");
+  const d=new Date();
+  const stamp=`${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,"0")}.${String(d.getDate()).padStart(2,"0")}`;
+
+  // 캡처용 제목 삽입
+  titleEl.style.display="";
+  titleEl.style.cssText="display:block;padding:2px 2px 14px;border-bottom:1px solid var(--line);margin-bottom:14px";
+  titleEl.innerHTML=`<div style="font-size:19px;font-weight:700">${esc(sh.title)}</div>
+    <div style="font-size:11px;color:var(--dim2);margin-top:4px;font-family:'Space Mono',monospace">${stamp} · 정산 결과</div>`;
+
+  toast("이미지를 만드는 중...");
+  try{
+    const area=$("captureArea");
+    const canvas=await html2canvas(area,{
+      backgroundColor:"#0f0e17",
+      scale:Math.min(2,window.devicePixelRatio||1),
+      windowWidth:area.scrollWidth,
+      scrollX:0,scrollY:0,
+      useCORS:true,logging:false,
+      onclone:doc=>{
+        // 표의 가로 스크롤을 펼쳐서 전체가 보이게
+        const sc=doc.querySelector(".table-scroll");
+        if(sc){sc.style.overflow="visible";sc.style.width="max-content"}
+        const shell=doc.querySelector(".table-shell");
+        if(shell)shell.style.width="max-content";
+        const fade=doc.querySelector(".fade-r");
+        if(fade)fade.style.display="none";
+      }
+    });
+    capName=`${sh.title.replace(/[^가-힣a-zA-Z0-9]/g,"_")}_${stamp.replace(/\./g,"")}.png`;
+    const dataUrl=canvas.toDataURL("image/png");
+    $("capImg").src=dataUrl;
+    canvas.toBlob(b=>{capBlob=b},"image/png");
+    $("capWrap").classList.add("show");
+    document.body.style.overflow="hidden";
+    hideToast();
+  }catch(e){
+    toast("캡처에 실패했어요: "+(e.message||e),{error:true});
+  }finally{
+    titleEl.style.display="none";
+  }
+};
+
+function closeCap(){
+  $("capWrap").classList.remove("show");
+  document.body.style.overflow="";
+  $("capImg").src="";capBlob=null;
 }
+$("btnCapClose").onclick=closeCap;
+
+$("btnCapSave").onclick=()=>{
+  const src=$("capImg").src;
+  if(!src)return;
+  try{
+    const a=document.createElement("a");
+    a.href=src;a.download=capName;
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    toast("저장했어요 (사진 앱 또는 파일 앱 확인)");
+  }catch(e){
+    toast("이미지를 길게 눌러 저장해주세요",{error:true});
+  }
+};
+
+$("btnCapShare").onclick=async()=>{
+  if(!capBlob){toast("이미지를 길게 눌러 저장해주세요",{error:true});return}
+  try{
+    const file=new File([capBlob],capName,{type:"image/png"});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      await navigator.share({files:[file],title:sheets[activeIdx].title});
+    }else{
+      toast("이 브라우저는 공유를 지원하지 않아요. 이미지를 길게 눌러 저장해주세요",{error:true});
+    }
+  }catch(e){ /* 사용자가 취소한 경우 무시 */ }
+};
 
 $("fab").onclick=()=>openItemSheet(null);
 $("btnReset").onclick=()=>askConfirm({
-  title:"전체 초기화",
-  message:"모든 참여자와 지출 항목이 삭제됩니다.\n되돌릴 수 있어요.",
+  title:"현재 정산 초기화",
+  message:"지금 탭의 참여자와 지출 항목이 모두 삭제됩니다.\n다른 탭은 그대로 남아요. 되돌릴 수 있어요.",
   okText:"초기화",danger:true,
   onOk:()=>{
     const snap={people:[...people],items:JSON.parse(JSON.stringify(items)),nextId};
